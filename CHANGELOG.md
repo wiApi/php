@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-13
 
 Updates the SDK to API 1.42.
 
@@ -43,6 +43,10 @@ Updates the SDK to API 1.42.
 - `WiException::$statusCode`, `$errorCode` and the constructor are unchanged; new properties are added after the existing ones
 - `GET /sessions/{id}/groups` is the group list; nothing in this SDK called `/groups` before
 - Code that mocks `Wi::request()` sees extra named arguments (`query`, `instance`, `idempotencyKey`, `timeout`); prefer a `Transport`
+- Routes outside `/sessions/{id}` send the session as `?session_id=`, not the `x-instance` header
+- `connect`, `disconnect`, `logout`, `react`, `markRead` and `presence` return the decoded answer instead of `void`
+- Media sends take `url` or `mediaId` (exactly one)
+- A webhook created without a secret gets a generated one (`bin2hex(random_bytes(32))`), so its deliveries are signed. Store the returned `secret`
 
 ## [0.2.1] - 2026-11-13
 
