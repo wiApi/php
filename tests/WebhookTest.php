@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WiApi\Tests;
 
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use WiApi\Exception\WiException;
 use WiApi\Webhook;
@@ -116,8 +117,18 @@ class WebhookTest extends TestCase
         }
     }
 
-    // ─── verify ───────────────────────────────────────────────────────────────
+    // ─── verify (deprecated: legacy signature only) ───────────────────────────
 
+    #[IgnoreDeprecations]
+    public function testVerifyRaisesADeprecationOnEveryCall(): void
+    {
+        $this->expectUserDeprecationMessage(
+            'WiApi\\Webhook::verify() checks only the legacy x-wi-signature, which a captured delivery can replay forever; use Webhook::verifyDelivery()',
+        );
+        Webhook::verify(self::PAYLOAD, $this->makeSignature(self::PAYLOAD, self::SECRET), self::SECRET);
+    }
+
+    #[IgnoreDeprecations]
     public function testVerifyReturnsEventForValidSignature(): void
     {
         $sig = $this->makeSignature(self::PAYLOAD, self::SECRET);
@@ -126,6 +137,7 @@ class WebhookTest extends TestCase
         $this->assertSame('sess-1', $event['session_id']);
     }
 
+    #[IgnoreDeprecations]
     public function testVerifyThrows401ForInvalidSignature(): void
     {
         $this->expectException(WiException::class);
@@ -133,6 +145,7 @@ class WebhookTest extends TestCase
         Webhook::verify(self::PAYLOAD, 'sha256=bad', self::SECRET);
     }
 
+    #[IgnoreDeprecations]
     public function testVerifyThrowsWithInvalidSignatureErrorCode(): void
     {
         try {
@@ -144,6 +157,7 @@ class WebhookTest extends TestCase
         }
     }
 
+    #[IgnoreDeprecations]
     public function testVerifyThrowsWhenSignatureIsEmpty(): void
     {
         $this->expectException(WiException::class);
