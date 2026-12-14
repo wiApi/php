@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Updates the SDK to API 1.42.
+
+### Added
+- Groups: `$session->groups` with `list()` (`GET /sessions/{id}/groups`, `total` from `X-Total-Count`), `create()`, `info()`, `participantsDetailed()`, `updateParticipants()` and `add/remove/promote/demoteParticipants()`, `inviteLink()`, `revokeInviteLink()`, `inviteInfo()`, `join()`, `leave()`, `setName()`, `setTopic()`, `setPhoto()` (URL, base64 or `mediaId`), `removePhoto()`, `setAnnounce()`, `setLocked()`, `setEphemeral()`, `sendInvite()`, `joinRequests()`, `updateJoinRequests()`, `setJoinApproval()` and `setMemberAddMode()`. Typed results: `GroupList`, `GroupSummary`, `GroupInfo`, `GroupInfoResult`, `UpdateParticipantsResult`, `DetailedParticipantsResult`
+- Webhook management: `$session->webhooks` with `list()` (cursor from `X-Next-Cursor`), `create()`, `update()`, `delete()`, `deliveries()` and `replay()`. `create()` generates the secret (32 random bytes as 64 hex characters) when you give none, because the server never does and an unsigned webhook cannot be verified
+- Media: `$wi->media->upload()` (reserve, `PUT` to the signed URL with exactly the headers the server asks for and without the API key, confirm), `createUpload()` and `complete()`. Media sends take `mediaId` instead of `url`
+- `Session`: `pause()`, `resume()`, `sendLink()`, `sendVoice()` (text to speech), `sendButtons()`, `sendCta()`, `sendList()`, `editMessage()`, `deleteMessage()` and `checkNumber()`
+- `Session::status(wait:, since:)`: long poll on `statusVersion`; the request timeout is raised to `wait + 10` seconds. The answer carries `paused`, `canSend`, `canSendReason`, `statusVersion`, `changed`, `account`, `lastPairing`, `lastDisconnect`
+- More send fields: `mentions`, `mentionAll`, `replyTo`, `linkPreview` (text), `replyTo` on every media send, `mediaId` on image/video/audio/document/sticker, `mimetype` (document), `address` (location), sticker `emojis`, `accessibilityLabel`, `packName`, `publisher` and `audio`, poll `maxAnswers`, `endTime`, `hideParticipantName`, `allowAddOption`, `pollType` and `correctAnswer`, `markRead(lastMessageId:)`
+- `idempotencyKey` on every send: sent as the `Idempotency-Key` header; a replayed answer carries `replayed: true`
+- `WebhookHandler`: verifies, decodes and routes a delivery to `onMessage`, `onMessageSent`, `onReceipt`, `onConnecting`, `onConnected`, `onDisconnected`, `onQr`, `onPairingFailed`, `onPairingSucceeded`, `onPollVote`, `onAccountSecurity`, `onAccountRestricted` and a catch-all `onEvent`; `handle()` returns the status to answer with
+- Typed payloads: `WebhookEvent` (envelope with `session`, `sessionMetadata`, `payload()`), `IncomingMessage`, `Receipt`, `Connecting`, `Connected`, `QrCode`, `PollVote`, `AccountSecurity`, `AccountRestricted`, `SessionState`; `Disconnected` also carries `at` and `session`. Unknown event names, message types and fields still decode (`$raw` keeps the whole payload)
+- `WebhookEventType` (the 64 event names, `ALL`, `isKnown()`) and constant classes `WiErrorCode`, `Presence`, `PollType`, `ParticipantAction`, `JoinRequestAction`, `MemberAddMode`, `GroupEphemeral`, `GroupRole`, `MediaPurpose`, `MediaStatus`, `ConnectionStatus`, `MessageType`, `AccountSecurityKind`, `ReceiptStatus`
+- `WiException`: `retryAfterSeconds` (from the body, else the `Retry-After` header as seconds or an HTTP date), `details` (the other fields of the error object) and `isRateLimited()`
+- `WiApi\Http\Transport` (default `CurlTransport`): pass your own to `new Wi(transport: ...)` to capture requests in tests without network
+- `Webhook::verifyWebhook()` and `verifyDelivery()` take `allowLegacySignature`
+
+### Changed
+- Routes outside `/sessions/{id}` (`/chat/send/*`, `/chat/delete`, `/groups/*`, `/user/check`) name the session in the `session_id` query parameter instead of a header, so names outside Latin-1 (`Vendas – SP`) work
+- The session ID is percent-encoded as one path segment
+- `connect()`, `disconnect()`, `logout()`, `react()`, `markRead()`, `presence()` return the decoded answer instead of `void`
+- The `url` parameter of `sendImage`, `sendVideo`, `sendAudio`, `sendDocument` and `sendSticker` is optional (give `url` or `mediaId`, exactly one)
+- `Webhook::verifyWebhook()` returns `false` for an empty secret
+
+### Deprecated
+- `sendText(quoted:)`: use `replyTo`. It is sent as `replyTo` (`replyTo` wins when both are given)
+- `Webhook::verify()` (legacy body-only signature, no replay protection): use `Webhook::verifyDelivery()`
+- `IncomingMessage::$from`: the server never sends it; use `$sender`
+- `WebhookEventType::MESSAGE_DELETED`, `CALL_INCOMING`, `CALL_ACCEPTED_DEPRECATED`, `CALL_REJECTED`: never sent
+
+### Check before upgrading
+- **Legacy-only deliveries are rejected.** `Webhook::verifyWebhook()` and `verifyDelivery()` used to fall back to `x-wi-signature` when no `x-wi-signature-v2` header came; that fallback has no replay protection and let anyone strip v2 and replay a capture. Every current delivery carries v2. If you still receive legacy-only deliveries, pass `allowLegacySignature: true`
+- A request body sent as `quoted` now goes to the server as `replyTo`
+- `WiException::$statusCode`, `$errorCode` and the constructor are unchanged; new properties are added after the existing ones
+- `GET /sessions/{id}/groups` is the group list; nothing in this SDK called `/groups` before
+- Code that mocks `Wi::request()` sees extra named arguments (`query`, `instance`, `idempotencyKey`, `timeout`); prefer a `Transport`
+
 ## [0.2.1] - 2026-11-13
 
 ### Fixed

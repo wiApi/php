@@ -13,7 +13,9 @@ use WiApi\Exception\WiException;
  *   x-wi-signature-v2: t=<unix seconds>,v1=<hex>   (HMAC of "<t>.<rawBody>", replay-protected)
  *   x-wi-signature:    sha256=<hex>                (HMAC of the raw body only, legacy)
  *
- * Prefer {@see Webhook::verifyWebhook()} / {@see Webhook::verifyDelivery()}, which check the v2 timestamp.
+ * Use {@see Webhook::verifyWebhook()} / {@see Webhook::verifyDelivery()}: they check the v2 timestamp
+ * and reject a delivery that carries only the legacy signature. Verify over the exact raw bytes
+ * received (`file_get_contents('php://input')`), never over re-encoded JSON.
  *
  * `receipt` events carry `data.status` ("delivered" | "read" | "played", absent on
  * types that say nothing about delivery), `data.rawType` (raw WhatsApp type, same as
@@ -29,15 +31,19 @@ class Webhook
      *
      * Checks `x-wi-signature-v2` (HMAC-SHA256 of "<t>.<rawBody>") and rejects it when `t` is
      * further than `$toleranceSeconds` from now, so a captured request cannot be replayed later
-     * and a tampered timestamp fails the signature. With no v2 header (older servers) it falls
-     * back to the legacy `x-wi-signature` body signature, which has no replay protection. A
-     * malformed v2 header is rejected, never downgraded.
+     * and a tampered timestamp fails the signature. A malformed v2 header is rejected, never
+     * downgraded to the legacy signature. An empty secret never verifies.
      *
-     * @param string               $rawBody          Raw request body, exactly as received
-     * @param array<string,string> $headers          Request headers (any case), e.g. getallheaders()
-     * @param string               $secret           Your webhook secret
-     * @param int                  $toleranceSeconds Max age/skew of the timestamp (default 300)
-     * @param int|null             $now              Current unix time; for tests
+     * Without a v2 header the delivery is rejected: the legacy `x-wi-signature` signs the body
+     * only, so a captured delivery could be replayed forever and anyone could strip v2 to get
+     * there. Pass `$allowLegacySignature = true` only for a webhook registered with an old server.
+     *
+     * @param string               $rawBody              Raw request body, exactly as received
+     * @param array<string,string> $headers              Request headers (any case), e.g. getallheaders()
+     * @param string               $secret               Your webhook secret
+     * @param int                  $toleranceSeconds     Max age/skew of the timestamp (default 300)
+     * @param int|null             $now                  Current unix time; for tests
+     * @param bool                 $allowLegacySignature Accept a delivery signed only with `x-wi-signature` (default false)
      */
     public static function verifyWebhook(
         string $rawBody,
@@ -45,7 +51,12 @@ class Webhook
         string $secret,
         int $toleranceSeconds = self::DEFAULT_TOLERANCE_SECONDS,
         ?int $now = null,
+        bool $allowLegacySignature = false,
     ): bool {
+        if ($secret === '') {
+            return false;
+        }
+
         $lower = [];
         foreach ($headers as $name => $value) {
             $lower[strtolower((string) $name)] = is_array($value) ? (string) ($value[0] ?? '') : (string) $value;
@@ -53,7 +64,7 @@ class Webhook
 
         if (!array_key_exists('x-wi-signature-v2', $lower)) {
             $legacy = $lower['x-wi-signature'] ?? '';
-            return $legacy !== '' && self::verifySignature($rawBody, $legacy, $secret);
+            return $allowLegacySignature && $legacy !== '' && self::verifySignature($rawBody, $legacy, $secret);
         }
 
         $t = null;
@@ -61,9 +72,9 @@ class Webhook
         foreach (explode(',', $lower['x-wi-signature-v2']) as $part) {
             [$key, $value] = array_pad(explode('=', trim($part), 2), 2, '');
             if ($key === 't') {
-                $t = $value;
+                $t = trim($value);
             } elseif ($key === 'v1') {
-                $v1 = $value;
+                $v1 = trim($value);
             }
         }
         if ($t === null || $v1 === null || $v1 === '' || !preg_match('/^-?\d+$/', $t)) {
@@ -82,23 +93,26 @@ class Webhook
      *
      * @param array<string,string> $headers
      * @return array<string, mixed>
-     * @throws WiException with status 401 if verification fails
+     * @throws WiException with status 401 if verification fails, 400 if the body is not JSON
      */
     public static function verifyDelivery(
         string $rawBody,
         array $headers,
         string $secret,
         int $toleranceSeconds = self::DEFAULT_TOLERANCE_SECONDS,
+        ?int $now = null,
+        bool $allowLegacySignature = false,
     ): array {
-        if (!self::verifyWebhook($rawBody, $headers, $secret, $toleranceSeconds)) {
+        if (!self::verifyWebhook($rawBody, $headers, $secret, $toleranceSeconds, $now, $allowLegacySignature)) {
             throw new WiException('Invalid webhook signature', 401, 'INVALID_SIGNATURE');
         }
         return self::parseEvent($rawBody);
     }
 
     /**
-     * Verify the legacy body-only signature and return the parsed event (no replay protection;
-     * prefer {@see Webhook::verifyDelivery()}).
+     * Verify the legacy body-only signature and return the parsed event (no replay protection).
+     *
+     * @deprecated Use {@see Webhook::verifyDelivery()}, which checks `x-wi-signature-v2` with replay protection.
      *
      * @param string $body      Raw request body (file_get_contents('php://input'))
      * @param string $signature Value of the x-wi-signature header
@@ -115,7 +129,9 @@ class Webhook
     }
 
     /**
-     * Verify an HMAC-SHA256 webhook signature without throwing.
+     * Verify an HMAC-SHA256 webhook signature without throwing. This is the legacy body-only
+     * signature (no timestamp, no replay protection); {@see Webhook::verifyWebhook()} is the
+     * check to use on a delivery.
      *
      * @param string $body      Raw request body
      * @param string $signature Value of the x-wi-signature header (sha256=<hex>)
@@ -130,6 +146,10 @@ class Webhook
 
         $providedHex = substr($signature, 7);
         if ($providedHex === '') {
+            return false;
+        }
+
+        if ($secret === '') {
             return false;
         }
 
