@@ -29,6 +29,10 @@ final class Disconnected
         public readonly ?int $expireSeconds = null,
         /** `temporary_ban`: seconds until the engine reconnects by itself. */
         public readonly ?int $retryAfterSeconds = null,
+        /** Instant of the transition (engine clock, ISO 8601). */
+        public readonly ?string $at = null,
+        /** Where the session is after this event. */
+        public readonly ?SessionState $session = null,
     ) {
     }
 
@@ -54,6 +58,8 @@ final class Disconnected
             isset($data['detail']) && is_string($data['detail']) ? $data['detail'] : null,
             isset($data['expireSeconds']) && is_int($data['expireSeconds']) ? $data['expireSeconds'] : null,
             isset($data['retryAfterSeconds']) && is_int($data['retryAfterSeconds']) ? $data['retryAfterSeconds'] : null,
+            isset($data['at']) && is_string($data['at']) ? $data['at'] : null,
+            SessionState::fromData($data),
         );
     }
 

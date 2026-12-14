@@ -44,12 +44,12 @@ class SessionTest extends TestCase
         $this->assertSame('msg_1', $result['messageId']);
     }
 
-    public function testSendTextIncludesQuotedWhenProvided(): void
+    public function testSendTextSendsDeprecatedQuotedAsReplyTo(): void
     {
         $wi = $this->mockWi(
             'POST',
             '/sessions/s/messages/send-text',
-            $this->equalTo(['to' => '55', 'text' => 'Re:', 'quoted' => 'prev_id']),
+            $this->equalTo(['to' => '55', 'text' => 'Re:', 'replyTo' => 'prev_id']),
             ['messageId' => 'msg_2'],
         );
         (new Session('s', $wi))->sendText('55', 'Re:', 'prev_id');

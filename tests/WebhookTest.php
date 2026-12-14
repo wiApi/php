@@ -203,11 +203,41 @@ class WebhookTest extends TestCase
         }
     }
 
-    public function testVerifyWebhookFallsBackToLegacyWhenNoV2Header(): void
+    public function testVerifyWebhookRejectsLegacyOnlyByDefaultAndAcceptsItWithTheOption(): void
     {
         $legacy = $this->makeSignature(self::PAYLOAD, self::SECRET);
-        $this->assertTrue(Webhook::verifyWebhook(self::PAYLOAD, ['x-wi-signature' => $legacy], self::SECRET));
-        $this->assertFalse(Webhook::verifyWebhook(self::PAYLOAD, [], self::SECRET));
+        $headers = ['X-WI-Signature' => $legacy];
+
+        $this->assertFalse(Webhook::verifyWebhook(self::PAYLOAD, $headers, self::SECRET));
+        $this->assertTrue(Webhook::verifyWebhook(self::PAYLOAD, $headers, self::SECRET, 300, self::NOW, true));
+        $this->assertFalse(Webhook::verifyWebhook('tampered', $headers, self::SECRET, 300, self::NOW, true));
+        $this->assertFalse(Webhook::verifyWebhook(self::PAYLOAD, $headers, 'wrong', 300, self::NOW, true));
+        $this->assertFalse(Webhook::verifyWebhook(self::PAYLOAD, [], self::SECRET, 300, self::NOW, true));
+    }
+
+    public function testVerifyWebhookWithValidV2IgnoresAWrongLegacyHeader(): void
+    {
+        $h = [
+            'x-wi-signature-v2' => $this->makeSignatureV2(self::PAYLOAD, self::SECRET, self::NOW),
+            'x-wi-signature' => 'sha256=' . str_repeat('0', 64),
+        ];
+        $this->assertTrue(Webhook::verifyWebhook(self::PAYLOAD, $h, self::SECRET, 300, self::NOW));
+    }
+
+    public function testVerifyWebhookEmptySecretNeverVerifies(): void
+    {
+        $h = ['x-wi-signature-v2' => $this->makeSignatureV2(self::PAYLOAD, '', self::NOW)];
+        $this->assertFalse(Webhook::verifyWebhook(self::PAYLOAD, $h, '', 300, self::NOW));
+        $legacy = ['x-wi-signature' => $this->makeSignature(self::PAYLOAD, '')];
+        $this->assertFalse(Webhook::verifyWebhook(self::PAYLOAD, $legacy, '', 300, self::NOW, true));
+    }
+
+    public function testVerifyWebhookHashesTheExactRawBytes(): void
+    {
+        $raw = "{\"event\": \"message\",\n \"data\":{}}"; // spacing a re-encode would change
+        $h = ['x-wi-signature-v2' => $this->makeSignatureV2($raw, self::SECRET, self::NOW)];
+        $this->assertTrue(Webhook::verifyWebhook($raw, $h, self::SECRET, 300, self::NOW));
+        $this->assertFalse(Webhook::verifyWebhook(json_encode(json_decode($raw, true)), $h, self::SECRET, 300, self::NOW));
     }
 
     public function testVerifyDeliveryReturnsEventOrThrows401(): void
@@ -215,6 +245,9 @@ class WebhookTest extends TestCase
         $now = time();
         $h = ['x-wi-signature-v2' => $this->makeSignatureV2(self::PAYLOAD, self::SECRET, $now)];
         $this->assertSame('message', Webhook::verifyDelivery(self::PAYLOAD, $h, self::SECRET)['event']);
+
+        $legacyOnly = ['x-wi-signature' => $this->makeSignature(self::PAYLOAD, self::SECRET)];
+        $this->assertSame('message', Webhook::verifyDelivery(self::PAYLOAD, $legacyOnly, self::SECRET, 300, null, true)['event']);
 
         $stale = ['x-wi-signature-v2' => $this->makeSignatureV2(self::PAYLOAD, self::SECRET, $now - 3600)];
         try {
