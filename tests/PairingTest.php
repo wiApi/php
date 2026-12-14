@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WiApi\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WiApi\Exception\WiException;
 use WiApi\PairingFailed;
@@ -47,7 +48,7 @@ class PairingTest extends TestCase
         ];
     }
 
-    /** @dataProvider failures */
+    #[DataProvider('failures')]
     public function testFromEventNeverRejectsAnUnknownReason(array $data, string $method, string $reason): void
     {
         $p = PairingFailed::fromEvent($this->event('pairing.failed', $data));

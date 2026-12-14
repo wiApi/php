@@ -122,6 +122,10 @@ class Webhook
      */
     public static function verify(string $body, string $signature, string $secret): array
     {
+        trigger_error(
+            'WiApi\\Webhook::verify() checks only the legacy x-wi-signature, which a captured delivery can replay forever; use Webhook::verifyDelivery()',
+            E_USER_DEPRECATED,
+        );
         if (!self::verifySignature($body, $signature, $secret)) {
             throw new WiException('Invalid webhook signature', 401, 'INVALID_SIGNATURE');
         }

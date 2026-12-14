@@ -38,6 +38,7 @@ Updates the SDK to API 1.42.
 - `WebhookEventType::MESSAGE_DELETED`, `CALL_INCOMING`, `CALL_ACCEPTED_DEPRECATED`, `CALL_REJECTED`: never sent
 
 ### Check before upgrading
+- **If you call `Webhook::verify()`, move to `Webhook::verifyDelivery($rawBody, $headers, $secret)`.** `verify()` takes only the legacy `x-wi-signature`, which has no timestamp: anyone who captures one delivery can replay it to you forever. It keeps working for compatibility and now raises `E_USER_DEPRECATED` on every call.
 - **Legacy-only deliveries are rejected.** `Webhook::verifyWebhook()` and `verifyDelivery()` used to fall back to `x-wi-signature` when no `x-wi-signature-v2` header came; that fallback has no replay protection and let anyone strip v2 and replay a capture. Every current delivery carries v2. If you still receive legacy-only deliveries, pass `allowLegacySignature: true`
 - A request body sent as `quoted` now goes to the server as `replyTo`
 - `WiException::$statusCode`, `$errorCode` and the constructor are unchanged; new properties are added after the existing ones

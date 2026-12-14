@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WiApi\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WiApi\DisconnectReason;
 use WiApi\Disconnected;
@@ -44,7 +45,7 @@ class DisconnectedTest extends TestCase
         ];
     }
 
-    /** @dataProvider payloads */
+    #[DataProvider('payloads')]
     public function testFromEventKeepsWillReconnectAndNeverRejectsAnUnknownReason(
         array $data,
         string $reason,
